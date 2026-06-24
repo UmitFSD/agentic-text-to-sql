@@ -22,40 +22,55 @@ and a full trace of every tool the agent called to get there.
 
 ## Architecture
 
+The diagram below is the **target production architecture**. The repo today
+ships the core agent loop, the SQL validator, and the read-only sandbox.
+Schema RAG, semantic authorization, PII filtering, caching, and the
+LLM-as-Judge evaluator are tracked in the [Roadmap](#roadmap).
+
+![Target architecture](docs/architecture.png)
+
+<details>
+<summary><b>Same diagram as Mermaid (GitHub-native, editable)</b></summary>
+
 ```mermaid
 flowchart LR
-    U([User]) -->|natural language| API[/FastAPI<br/>POST /ask/]
-    API --> AG{{Agent loop<br/>OpenAI tool-use}}
+    User([Corporate User]) --> FE[Front-End<br/>React]
+    FE --> Auth
 
-    AG -->|tool call| LT[[list_tables]]
-    AG -->|tool call| GS[[get_schema]]
-    AG -->|tool call| RS[[run_sql]]
-    AG -->|tool call| SA[[submit_answer]]
+    subgraph BE["API Gateway / Backend (FastAPI)"]
+        direction TB
+        Auth[Auth & Gateway] --> SemAuth[Semantic<br/>Authorization]
+        SemAuth --> Orch{{AI Orchestrator}}
+        Orch <--> PII[PII & Security<br/>Filter]
+        Orch <--> Cache[Caching Logic]
+        Orch --> Engine[SQL Engine & Validator<br/>Strict Sandbox · Read-Only]
+        Engine --> Orch
+    end
 
-    LT --> DB[(SQLite<br/>read-only)]
-    GS --> DB
-    RS --> VAL[sqlglot<br/>AST validator]
-    VAL -->|OK| DB
-    VAL -.->|reject<br/>+ error| AG
-    DB -.->|rows / error| AG
+    Orch -- Schema Lookup --> Search[(Azure AI Search<br/>Metadata Index)]
+    Orch -- SQL Gen / Reasoning --> LLM[OpenAI GPT API]
+    Engine -- Query Execution --> DB[(Corporate Database<br/>SQL)]
+    DB -. Error Feedback /<br/>Self-Healing .-> Orch
 
-    SA --> RESP[/Answer + SQL +<br/>rows + chart + trace/]
-    RESP --> U
+    BE --> Obs[Observability & Tracing<br/>Azure Monitor]
+    Obs --> Eval[Evaluation<br/>LLM-as-a-Judge]
 
-    classDef tool fill:#eef,stroke:#88a,color:#223;
     classDef sec  fill:#fee,stroke:#c66,color:#511;
-    classDef db   fill:#efe,stroke:#6a6,color:#142;
-    class LT,GS,RS,SA tool
-    class VAL sec
-    class DB db
+    classDef ext  fill:#eef,stroke:#88a,color:#223;
+    classDef obs  fill:#ffe,stroke:#cc6,color:#440;
+    class PII,Engine sec
+    class Search,LLM,DB ext
+    class Obs,Eval obs
 ```
+
+</details>
 
 This is **not** a single LLM prompt. It is a tool-using agent that
 **discovers** the schema, **validates** every query against an AST parser,
 **executes** against a read-only DB, and **self-heals** when SQL fails — all
 while returning a verifiable trace.
 
-### Agent loop (one request)
+### Agent loop (one request, current implementation)
 
 ```mermaid
 sequenceDiagram
