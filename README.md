@@ -1,0 +1,264 @@
+# Agentic Text-to-SQL
+
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688.svg)](https://fastapi.tiangolo.com/)
+[![OpenAI](https://img.shields.io/badge/OpenAI-tool--use-412991.svg)](https://platform.openai.com/docs/guides/function-calling)
+[![SQLite](https://img.shields.io/badge/SQLite-read--only-003B57.svg)](https://www.sqlite.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+An agentic system that turns natural-language questions into SQL queries —
+**written, validated, executed, and self-corrected in a loop**.
+
+Ask in any language. Get an answer, a chart, the exact SQL, the result rows,
+and a full trace of every tool the agent called to get there.
+
+![Answer with chart, SQL and trace](docs/screenshots/02-answer.png)
+
+## Demo
+
+| Empty state | Answer + chart + SQL + trace |
+| :---: | :---: |
+| ![Home](docs/screenshots/01-home.png) | ![Answer](docs/screenshots/02-answer.png) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U([User]) -->|natural language| API[/FastAPI<br/>POST /ask/]
+    API --> AG{{Agent loop<br/>OpenAI tool-use}}
+
+    AG -->|tool call| LT[[list_tables]]
+    AG -->|tool call| GS[[get_schema]]
+    AG -->|tool call| RS[[run_sql]]
+    AG -->|tool call| SA[[submit_answer]]
+
+    LT --> DB[(SQLite<br/>read-only)]
+    GS --> DB
+    RS --> VAL[sqlglot<br/>AST validator]
+    VAL -->|OK| DB
+    VAL -.->|reject<br/>+ error| AG
+    DB -.->|rows / error| AG
+
+    SA --> RESP[/Answer + SQL +<br/>rows + chart + trace/]
+    RESP --> U
+
+    classDef tool fill:#eef,stroke:#88a,color:#223;
+    classDef sec  fill:#fee,stroke:#c66,color:#511;
+    classDef db   fill:#efe,stroke:#6a6,color:#142;
+    class LT,GS,RS,SA tool
+    class VAL sec
+    class DB db
+```
+
+This is **not** a single LLM prompt. It is a tool-using agent that
+**discovers** the schema, **validates** every query against an AST parser,
+**executes** against a read-only DB, and **self-heals** when SQL fails — all
+while returning a verifiable trace.
+
+### Agent loop (one request)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User
+    participant A as Agent (LLM)
+    participant V as Validator (sqlglot)
+    participant D as SQLite (read-only)
+
+    U->>A: "Top 5 best-selling products by revenue"
+    A->>D: list_tables()
+    D-->>A: [customers, orders, order_items, products]
+    A->>D: get_schema(["products","order_items"])
+    D-->>A: columns, types, FKs, sample rows
+    A->>V: run_sql("SELECT ...")
+    V->>V: parse AST · SELECT-only · single stmt · inject LIMIT
+    alt valid
+        V->>D: execute (mode=ro)
+        D-->>A: rows
+    else invalid / runtime error
+        V-->>A: error message
+        A->>A: self-heal (next turn)
+    end
+    A->>U: submit_answer(answer, sql, chart, trace)
+```
+
+## Why this project
+
+Most "text-to-SQL" demos hand the LLM a schema and pray for valid SQL on the
+first try. Real databases break that assumption — schemas are large, joins are
+ambiguous, and one wrong column name fails the whole answer.
+
+This project takes the **agentic** approach instead:
+
+- The model **discovers** the schema with tools, it isn't dumped into the prompt.
+- Every generated query is **validated by an AST parser** before it touches the DB.
+- The DB is opened **read-only at the driver level** — even a perfect SQL
+  injection cannot mutate state.
+- When a query fails, the **error is fed back** and the agent tries again.
+- A **trace** of every tool call is returned so you can audit what the agent did.
+
+## Code layout
+
+| Layer | Responsibility | File |
+|---|---|---|
+| API | `/ask`, `/schema`, `/health` + static UI | [src/main.py](src/main.py) |
+| Agent | OpenAI tool-use loop, self-heal, trace | [src/agent.py](src/agent.py) |
+| Validator | sqlglot — SELECT-only, single-statement, LIMIT injection | [src/validator.py](src/validator.py) |
+| DB | SQLite in **read-only URI mode** + schema introspection | [src/db.py](src/db.py) |
+| Seed | Sample sales schema (4 tables, ~150 rows) | [src/seed.py](src/seed.py) |
+| UI | Single-file browser UI | [static/index.html](static/index.html) |
+
+### Defense in depth
+
+1. **Read-only at driver level** — SQLite opened with `mode=ro` URI, so even a successful injection cannot write.
+2. **AST validation** — sqlglot parses the SQL; only a single `SELECT` is allowed. INSERT / UPDATE / DELETE / DDL / PRAGMA / ATTACH are rejected.
+3. **LIMIT injection** — if the model forgets a LIMIT, one is added automatically (DoS protection).
+4. **Row cap to model** — only the first N rows are returned to the LLM (token + cost protection).
+
+## Project structure
+
+```
+agentic-text-to-sql/
+├── src/
+│   ├── agent.py        # OpenAI tool-use loop, self-heal, trace
+│   ├── config.py       # Settings loaded from .env
+│   ├── db.py           # Read-only SQLite + schema introspection
+│   ├── main.py         # FastAPI app: /ask, /schema, /health
+│   ├── seed.py         # Creates sample sales DB
+│   └── validator.py    # sqlglot AST validator + LIMIT injection
+├── static/
+│   └── index.html      # Single-file browser UI
+├── tests/
+│   └── test_validator_smoke.py
+├── docs/
+│   └── screenshots/    # README assets
+├── data/               # SQLite file lives here (gitignored)
+├── .env.example
+├── requirements.txt
+└── README.md
+```
+
+## Quick start
+
+```powershell
+# 1. Clone & enter
+git clone https://github.com/UmitFSD/agentic-text-to-sql.git
+cd agentic-text-to-sql
+
+# 2. Create a virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1     # macOS/Linux: source .venv/bin/activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Configure
+copy .env.example .env           # macOS/Linux: cp .env.example .env
+# edit .env -> set OPENAI_API_KEY
+
+# 5. Seed the sample database
+python -m src.seed
+
+# 6. Run
+uvicorn src.main:app --reload --port 8000
+# open http://localhost:8000
+```
+
+## Try these questions
+
+- *How many orders have been delivered in total?*
+- *Top 5 best-selling products by total revenue*
+- *Which city has the most customers?*
+- *Average order value per customer segment*
+- *List all orders from Acme Robotics in the last 90 days*
+- *Hangi kategoride en çok ürün satıldı?* (Turkish — works too)
+
+## API
+
+### `POST /ask`
+
+```http
+POST /ask
+Content-Type: application/json
+
+{ "question": "Top 5 best-selling products by total revenue" }
+```
+
+Response:
+
+```jsonc
+{
+  "answer": "The top 5 products by revenue are ...",
+  "sql": "SELECT p.name, SUM(oi.quantity * oi.unit_price) AS revenue ...",
+  "reasoning": "Joined order_items with products and summed line totals.",
+  "columns": ["name", "revenue"],
+  "rows": [["Standing Desk", 12345.67], ...],
+  "row_count_total": 5,
+  "truncated": false,
+  "turns_used": 4,
+  "chart": { "type": "bar", "x": "name", "y": "revenue" },
+  "trace": [
+    {"turn": 1, "tool": "list_tables",   "duration_ms": 1, ...},
+    {"turn": 2, "tool": "get_schema",    "duration_ms": 2, ...},
+    {"turn": 3, "tool": "run_sql",       "duration_ms": 3, ...},
+    {"turn": 4, "tool": "submit_answer", "duration_ms": 0, ...}
+  ]
+}
+```
+
+### `GET /schema`
+
+Returns the full schema (tables, columns, types, FKs) the agent sees.
+
+### `GET /health`
+
+Returns the loaded model, the discovered tables, and a status flag.
+
+## Configuration
+
+All settings live in `.env` (see [.env.example](.env.example)):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | — | required |
+| `OPENAI_MODEL` | `gpt-4o-mini` | any tool-use capable OpenAI model |
+| `DB_PATH` | `data/sales.db` | SQLite file the agent queries |
+| `MAX_AGENT_TURNS` | `8` | max self-heal iterations |
+| `MAX_ROWS_TO_MODEL` | `20` | rows handed back to the LLM |
+| `MAX_QUERY_LIMIT` | `1000` | LIMIT injected when missing |
+
+## Tests
+
+```powershell
+pytest -q
+```
+
+The smoke tests exercise the SQL validator on a representative attack and
+shape corpus (DDL, multi-statement, comments, PRAGMA, ATTACH, etc.).
+
+## Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| `OPENAI_API_KEY is missing` | `.env` not loaded | Copy `.env.example` to `.env` and set the key. |
+| `no such table: ...` on `/health` | DB not seeded | Run `python -m src.seed`. |
+| `unable to open database file` | SQLite cannot find the path | Check `DB_PATH` in `.env` is relative to where you run uvicorn from. |
+| Agent gives up after N turns | Schema is too large or question is ambiguous | Raise `MAX_AGENT_TURNS`, or rephrase the question. |
+| 422 from `/ask` | Validator rejected the SQL | Read `detail` — usually the model wrote a non-SELECT or multiple statements. The agent normally self-heals; a 422 means it could not. |
+
+## Roadmap
+
+- [x] MVP: tool-use loop, validator, self-heal, read-only DB
+- [x] Auto chart hint in API response
+- [ ] Schema RAG (Chroma) for large schemas where dumping all tables is too costly
+- [ ] Few-shot example bank — inject similar past Q→SQL pairs into the prompt
+- [ ] LLM-as-Judge evaluation harness (`evals/` folder with 50 seed questions)
+- [ ] Row-level security: per-user table allowlist
+- [ ] PII redaction filter on result rows
+- [ ] Streaming responses (SSE) for long queries
+- [ ] PostgreSQL backend (currently SQLite only)
+- [ ] OpenTelemetry traces → any observability backend
+
+## License
+
+[MIT](LICENSE)
