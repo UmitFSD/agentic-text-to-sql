@@ -6,13 +6,43 @@
 [![SQLite](https://img.shields.io/badge/SQLite-read--only-003B57.svg)](https://www.sqlite.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An agentic system that turns natural-language questions into SQL queries —
-**written, validated, executed, and self-corrected in a loop**.
+A reference implementation of an **agentic conversational analytics** layer
+that allows non-technical business users to query enterprise data in natural
+language — without compromising on SQL correctness, auditability, or
+read-only governance.
 
-Ask in any language. Get an answer, a chart, the exact SQL, the result rows,
-and a full trace of every tool the agent called to get there.
+Every question is grounded in the live database schema. Every generated
+query is parsed, validated, and executed inside a strict read-only sandbox.
+Every step is captured in a verifiable trace, so analysts, auditors, and
+platform owners can always see what the agent did and why.
 
 ![Answer with chart, SQL and trace](docs/screenshots/02-answer.png)
+
+## Problem Statement
+
+Enterprise knowledge is often locked inside relational databases that are
+difficult to consume directly with LLMs:
+
+- **Schema sprawl.** Production databases routinely contain hundreds of
+  tables and thousands of columns, with cryptic naming conventions and
+  business logic hidden inside joins. Dumping a full schema into the prompt
+  is neither practical nor cost-effective.
+- **Ambiguous business semantics.** The same term — *active customer*,
+  *revenue*, *churn* — often means different things across teams, tables,
+  and time periods. A model that misinterprets the semantics will silently
+  return a confidently wrong answer.
+- **Hallucination and correctness risk.** An ungrounded LLM can invent
+  columns, fabricate values, or generate SQL that runs successfully but
+  answers the wrong question — eroding trust the moment a business user
+  notices the discrepancy.
+- **Security and blast radius.** A naive text-to-SQL implementation exposes
+  the database to injection, accidental mutations, runaway queries, and
+  uncontrolled access to sensitive columns. Production data must never be
+  one bad prompt away from being modified or exfiltrated.
+
+This PoC explores how to safely enable *“talk to your data”* scenarios while
+preserving query correctness, schema grounding, traceability, and strictly
+controlled model behaviour.
 
 ## Demo
 
@@ -97,7 +127,7 @@ sequenceDiagram
     A->>U: submit_answer(answer, sql, chart, trace)
 ```
 
-## Why this project
+## Solution approach
 
 Most "text-to-SQL" demos hand the LLM a schema and pray for valid SQL on the
 first try. Real databases break that assumption — schemas are large, joins are
