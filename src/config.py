@@ -8,6 +8,13 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass(frozen=True)
 class Settings:
     openai_api_key: str
@@ -16,6 +23,7 @@ class Settings:
     max_agent_turns: int
     max_rows_to_model: int
     max_query_limit: int
+    enable_pii_redaction: bool
 
     @classmethod
     def load(cls) -> "Settings":
@@ -29,4 +37,5 @@ class Settings:
             max_agent_turns=int(os.getenv("MAX_AGENT_TURNS", "8")),
             max_rows_to_model=int(os.getenv("MAX_ROWS_TO_MODEL", "20")),
             max_query_limit=int(os.getenv("MAX_QUERY_LIMIT", "1000")),
+            enable_pii_redaction=_env_bool("ENABLE_PII_REDACTION", True),
         )

@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from src.config import Settings
 from src.db import ReadOnlyDB
+from src.pii import redact_dict_rows, redact_rows
 from src.validator import InvalidSQL, validate_and_normalize
 
 
@@ -262,7 +263,10 @@ class TextToSqlAgent:
                 raise ValueError("`tables` must be a non-empty array of table names.")
             schemas = []
             for t in tables:
-                schemas.append(self._db.describe_table(t))
+                described = self._db.describe_table(t)
+                if self._settings.enable_pii_redaction:
+                    described["sample_rows"] = redact_dict_rows(described["sample_rows"])
+                schemas.append(described)
             return json.dumps({"schemas": schemas}, ensure_ascii=False, default=str)
 
         if name == "run_sql":
@@ -273,6 +277,8 @@ class TextToSqlAgent:
             result = self._db.run_select(
                 normalized, max_rows=self._settings.max_rows_to_model
             )
+            if self._settings.enable_pii_redaction:
+                result["rows"] = redact_rows(result["columns"], result["rows"])
             state.last_query_result = {"sql": normalized, **result}
             return json.dumps(
                 {"executed_sql": normalized, **result},

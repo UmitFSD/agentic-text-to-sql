@@ -27,6 +27,8 @@ DROP TABLE IF EXISTS customers;
 CREATE TABLE customers (
     customer_id   INTEGER PRIMARY KEY,
     name          TEXT    NOT NULL,
+    email         TEXT    NOT NULL,
+    phone         TEXT    NOT NULL,
     city          TEXT    NOT NULL,
     country       TEXT    NOT NULL,
     segment       TEXT    NOT NULL CHECK (segment IN ('SMB', 'Enterprise', 'Consumer')),
@@ -116,9 +118,14 @@ def main() -> None:
     # Customers
     for i, (name, city, country, segment) in enumerate(CUSTOMERS, start=1):
         signup = today - timedelta(days=random.randint(60, 900))
+        slug = name.lower().replace(" ", ".").replace("\"", "")
+        tld = "tr" if country == "TR" else "com"
+        email = f"contact@{slug}.{tld}"
+        # Deterministic Turkish-format mobile number.
+        phone = f"+90 5{random.randint(30, 59):02d} {random.randint(100, 999)} {random.randint(10, 99)} {random.randint(10, 99)}"
         conn.execute(
-            "INSERT INTO customers VALUES (?, ?, ?, ?, ?, ?)",
-            (i, name, city, country, segment, signup.isoformat()),
+            "INSERT INTO customers VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (i, name, email, phone, city, country, segment, signup.isoformat()),
         )
 
     # Products

@@ -321,7 +321,7 @@ shape corpus (DDL, multi-statement, comments, PRAGMA, ATTACH, etc.).
 - [ ] Few-shot example bank — inject similar past Q→SQL pairs into the prompt
 - [ ] LLM-as-Judge evaluation harness (`evals/` folder with 50 seed questions)
 - [ ] Row-level security: per-user table allowlist
-- [ ] PII redaction filter on result rows
+- [x] PII redaction filter on result rows
 - [ ] Streaming responses (SSE) for long queries
 - [ ] PostgreSQL backend (currently SQLite only)
 - [ ] OpenTelemetry traces → any observability backend
