@@ -7,9 +7,11 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A reference implementation of an **agentic conversational analytics** layer
-that allows non-technical business users to query enterprise data in natural
-language — without compromising on SQL correctness, auditability, or
-read-only governance.
+that turns any enterprise database into a self-service surface — so analysts,
+field sales reps, finance controllers, operations managers, and executives
+can ask business questions in plain language (any language) and get back
+grounded, auditable answers. **No SQL skills required. No reporting backlog.
+No hallucinated numbers.**
 
 Every question is grounded in the live database schema. Every generated
 query is parsed, validated, and executed inside a strict read-only sandbox.
@@ -43,6 +45,26 @@ difficult to consume directly with LLMs:
 This PoC explores how to safely enable *“talk to your data”* scenarios while
 preserving query correctness, schema grounding, traceability, and strictly
 controlled model behaviour.
+
+## Where it matters
+
+Text-to-SQL is rarely “one use case.” In practice the same conversational
+layer is consumed by every function that lives downstream of a database:
+
+| Function | A question a real user would ask | Business value |
+|---|---|---|
+| **Sales & field operations** | *“Which of my customers in Istanbul placed an order above ₺50K in the last 30 days?”* | Reps prepare for client visits in seconds instead of waiting overnight for an analyst. |
+| **Finance & FP&A** | *“What is the gross margin trend on the Enterprise tier this year?”* | Controllers self-serve ad-hoc questions without raising a BI ticket. |
+| **Customer success & retention** | *“List all accounts at risk of churn with open support tickets older than 7 days.”* | Proactive retention plays before the renewal call — not after. |
+| **Marketing & growth** | *“Top 5 acquisition channels by 90-day customer lifetime value.”* | Campaign optimisation grounded in actuals, not in gut feel. |
+| **Operations & supply chain** | *“Which SKUs are below 14-day cover in the Ankara warehouse?”* | Floor managers act on live data instead of yesterday’s report. |
+| **Executive & board reporting** | *“Compare Q3 revenue by region versus plan.”* | The same conversational layer serves the headline KPI and the drill-down behind it. |
+| **Internal data & analytics teams** | *“Write the query for me, then I’ll tune it.”* | Analysts use the agent as a copilot for fast first drafts on unfamiliar schemas. |
+
+Across every persona the value proposition is identical:
+**remove the SQL bottleneck between business users and their data**, without
+giving up the correctness, auditability, and security guarantees that an
+enterprise database requires.
 
 ## Demo
 
