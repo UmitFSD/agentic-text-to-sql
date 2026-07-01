@@ -250,12 +250,29 @@ class TextToSqlAgent:
         self._model = settings.openai_model
         self._db = db
 
+    # ---------- Row-level security helpers ----------
+
+    def _allowed_tables(self) -> list[str]:
+        """Tables visible to the agent after applying the optional allowlist."""
+        all_tables = self._db.list_tables()
+        allow = self._settings.table_allowlist
+        if not allow:
+            return all_tables
+        return [t for t in all_tables if t.lower() in allow]
+
+    def _check_table_allowed(self, table: str) -> None:
+        allow = self._settings.table_allowlist
+        if allow and table.lower() not in allow:
+            raise ValueError(
+                f"Table '{table}' is not allowed by row-level security."
+            )
+
     # ---------- Tool dispatch ----------
 
     def _exec_tool(self, name: str, args: dict[str, Any], state: _RunState) -> str:
         """Run a tool and return its content as a string for the model."""
         if name == "list_tables":
-            return json.dumps({"tables": self._db.list_tables()}, ensure_ascii=False)
+            return json.dumps({"tables": self._allowed_tables()}, ensure_ascii=False)
 
         if name == "get_schema":
             tables = args.get("tables") or []
@@ -263,6 +280,7 @@ class TextToSqlAgent:
                 raise ValueError("`tables` must be a non-empty array of table names.")
             schemas = []
             for t in tables:
+                self._check_table_allowed(t)
                 described = self._db.describe_table(t)
                 if self._settings.enable_pii_redaction:
                     described["sample_rows"] = redact_dict_rows(described["sample_rows"])
@@ -272,7 +290,9 @@ class TextToSqlAgent:
         if name == "run_sql":
             raw_sql = args.get("sql") or ""
             normalized = validate_and_normalize(
-                raw_sql, max_limit=self._settings.max_query_limit
+                raw_sql,
+                max_limit=self._settings.max_query_limit,
+                allowlist=self._settings.table_allowlist or None,
             )
             result = self._db.run_select(
                 normalized, max_rows=self._settings.max_rows_to_model

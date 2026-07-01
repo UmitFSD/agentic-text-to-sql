@@ -15,6 +15,12 @@ def _env_bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _env_csv_set(name: str) -> frozenset[str]:
+    raw = os.getenv(name, "")
+    parts = [p.strip().lower() for p in raw.split(",")]
+    return frozenset(p for p in parts if p)
+
+
 @dataclass(frozen=True)
 class Settings:
     openai_api_key: str
@@ -24,6 +30,7 @@ class Settings:
     max_rows_to_model: int
     max_query_limit: int
     enable_pii_redaction: bool
+    table_allowlist: frozenset[str]
 
     @classmethod
     def load(cls) -> "Settings":
@@ -38,4 +45,5 @@ class Settings:
             max_rows_to_model=int(os.getenv("MAX_ROWS_TO_MODEL", "20")),
             max_query_limit=int(os.getenv("MAX_QUERY_LIMIT", "1000")),
             enable_pii_redaction=_env_bool("ENABLE_PII_REDACTION", True),
+            table_allowlist=_env_csv_set("TABLE_ALLOWLIST"),
         )
