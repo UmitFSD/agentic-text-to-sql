@@ -25,6 +25,15 @@ app = FastAPI(title="Agentic Text-to-SQL", version="0.1.0")
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 
+def _visible_tables() -> list[str]:
+    """Apply the optional table allowlist to the raw DB table list."""
+    tables = db.list_tables()
+    allow = settings.table_allowlist
+    if not allow:
+        return tables
+    return [t for t in tables if t.lower() in allow]
+
+
 # ---------- Models ----------
 
 class AskRequest(BaseModel):
@@ -54,13 +63,13 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "model": settings.openai_model,
-        "tables": db.list_tables(),
+        "tables": _visible_tables(),
     }
 
 
 @app.get("/schema")
 def schema() -> list[dict[str, Any]]:
-    return db.full_schema()
+    return [db.describe_table(t) for t in _visible_tables()]
 
 
 @app.post("/ask", response_model=AskResponse)

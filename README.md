@@ -181,6 +181,7 @@ This project takes the **agentic** approach instead:
 2. **AST validation** — sqlglot parses the SQL; only a single `SELECT` is allowed. INSERT / UPDATE / DELETE / DDL / PRAGMA / ATTACH are rejected.
 3. **LIMIT injection** — if the model forgets a LIMIT, one is added automatically (DoS protection).
 4. **Row cap to model** — only the first N rows are returned to the LLM (token + cost protection).
+5. **Table allowlist (optional)** — set `TABLE_ALLOWLIST=customers,orders` in `.env` to hide every other table from the agent and reject SQL that references them (including JOINs, subqueries, and CTE bodies).
 
 ## Project structure
 
@@ -320,7 +321,7 @@ shape corpus (DDL, multi-statement, comments, PRAGMA, ATTACH, etc.).
 - [ ] Schema RAG (Chroma) for large schemas where dumping all tables is too costly
 - [ ] Few-shot example bank — inject similar past Q→SQL pairs into the prompt
 - [ ] LLM-as-Judge evaluation harness (`evals/` folder with 50 seed questions)
-- [ ] Row-level security: per-user table allowlist
+- [x] Row-level security: per-user table allowlist
 - [x] PII redaction filter on result rows
 - [ ] Streaming responses (SSE) for long queries
 - [ ] PostgreSQL backend (currently SQLite only)
