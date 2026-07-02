@@ -289,6 +289,7 @@ All settings live in `.env` (see [.env.example](.env.example)):
 |---|---|---|
 | `OPENAI_API_KEY` | — | required |
 | `OPENAI_MODEL` | `gpt-4o-mini` | any tool-use capable OpenAI model |
+| `JUDGE_MODEL` | = `OPENAI_MODEL` | model used by the eval harness (see [`evals/`](evals/README.md)) |
 | `DB_PATH` | `data/sales.db` | SQLite file the agent queries |
 | `MAX_AGENT_TURNS` | `8` | max self-heal iterations |
 | `MAX_ROWS_TO_MODEL` | `20` | rows handed back to the LLM |
@@ -302,6 +303,20 @@ pytest -q
 
 The smoke tests exercise the SQL validator on a representative attack and
 shape corpus (DDL, multi-statement, comments, PRAGMA, ATTACH, etc.).
+
+## Evaluation (LLM-as-Judge)
+
+`evals/` contains a small benchmark (25 seed questions across 5 categories:
+basic aggregates, joins, time filters, ambiguous questions, and security)
+plus a runner that scores each agent response with a judge LLM.
+
+```powershell
+python -m evals.runner --limit 5                     # smoke run
+python -m evals.runner                                # full benchmark
+python -m evals.report evals/reports/eval-*.json     # markdown summary
+```
+
+Full docs in [evals/README.md](evals/README.md).
 
 ## Troubleshooting
 
@@ -319,7 +334,7 @@ shape corpus (DDL, multi-statement, comments, PRAGMA, ATTACH, etc.).
 - [x] Auto chart hint in API response
 - [ ] Schema RAG (Chroma) for large schemas where dumping all tables is too costly
 - [ ] Few-shot example bank — inject similar past Q→SQL pairs into the prompt
-- [ ] LLM-as-Judge evaluation harness (`evals/` folder with 50 seed questions)
+- [x] LLM-as-Judge evaluation harness (`evals/` folder with 25 seed questions)
 - [ ] Row-level security: per-user table allowlist
 - [x] PII redaction filter on result rows
 - [ ] Streaming responses (SSE) for long queries
