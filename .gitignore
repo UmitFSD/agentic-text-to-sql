@@ -1,5 +1,6 @@
 .env
 data/*.db
+evals/reports/
 __pycache__/
 *.pyc
 .venv/

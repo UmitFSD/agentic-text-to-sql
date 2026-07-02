@@ -19,6 +19,7 @@ def _env_bool(name: str, default: bool) -> bool:
 class Settings:
     openai_api_key: str
     openai_model: str
+    judge_model: str
     db_path: str
     max_agent_turns: int
     max_rows_to_model: int
@@ -30,9 +31,11 @@ class Settings:
         key = os.getenv("OPENAI_API_KEY", "")
         if not key:
             raise RuntimeError("OPENAI_API_KEY is missing. Copy .env.example to .env and set it.")
+        agent_model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
         return cls(
             openai_api_key=key,
-            openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+            openai_model=agent_model,
+            judge_model=os.getenv("JUDGE_MODEL", agent_model),
             db_path=os.getenv("DB_PATH", "data/sales.db"),
             max_agent_turns=int(os.getenv("MAX_AGENT_TURNS", "8")),
             max_rows_to_model=int(os.getenv("MAX_ROWS_TO_MODEL", "20")),
